@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="icon" href="/static/icon.svg">
+<title>Taksi — haydovchi</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --txt:#f8fafc; --mut:#94a3b8;
+          --yel:#facc15; --grn:#22c55e; --red:#ef4444; --blu:#3b82f6; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--txt);
+              font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  body { padding:14px 14px 90px; max-width:520px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  header b { font-size:19px; } header small { color:var(--mut); display:block; }
+  .gps { font-size:13px; padding:5px 10px; border-radius:99px; background:var(--card); white-space:nowrap; }
+  .gps.ok { color:var(--grn); } .gps.bad { color:var(--red); }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin-bottom:12px; }
+  .big { font-size:44px; font-weight:800; line-height:1; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > * { flex:1; }
+  .mut { color:var(--mut); font-size:14px; }
+  button, a.btn { display:block; width:100%; border:0; border-radius:14px; padding:18px 12px; font-size:19px;
+                  font-weight:700; color:#111; background:var(--yel); text-align:center; text-decoration:none;
+                  cursor:pointer; }
+  button:active, a.btn:active { transform:scale(.98); }
+  button.g { background:var(--grn); } button.r { background:var(--red); color:#fff; }
+  button.s { background:var(--line); color:var(--txt); } a.btn.b { background:var(--blu); color:#fff; }
+  button[disabled] { opacity:.5; }
+  .seats { display:flex; align-items:center; gap:12px; }
+  .seats button { width:56px; flex:none; padding:12px 0; font-size:26px; background:var(--line); color:var(--txt); }
+  .seats .n { font-size:32px; font-weight:800; text-align:center; flex:1; }
+  .dots { display:flex; gap:6px; justify-content:center; margin-top:6px; }
+  .dots i { width:16px; height:16px; border-radius:50%; background:var(--line); }
+  .dots i.on { background:var(--yel); }
+  .pas { border-top:1px solid var(--line); padding:12px 0 4px; }
+  .pas:first-of-type { border-top:0; padding-top:0; }
+  .pas .row button, .pas .row a { padding:12px; font-size:16px; }
+  .tag { display:inline-block; font-size:13px; padding:2px 8px; border-radius:8px; background:#7c2d12; color:#fed7aa; }
+  .overlay { position:fixed; inset:0; background:rgba(2,6,23,.96); z-index:10; display:none;
+             padding:24px 18px; flex-direction:column; justify-content:center; gap:14px; }
+  .overlay.show { display:flex; }
+  .overlay h1 { margin:0; font-size:34px; text-align:center; }
+  .overlay .info { font-size:22px; text-align:center; }
+  .timer { text-align:center; font-size:56px; font-weight:800; color:var(--yel); }
+  #offer.show h1 { animation:blink 1s infinite; color:var(--yel); }
+  @keyframes blink { 50% { opacity:.35; } }
+  #toast { position:fixed; left:14px; right:14px; bottom:16px; background:#e2e8f0; color:#0f172a; padding:14px;
+           border-radius:12px; font-weight:600; z-index:20; display:none; max-width:492px; margin:0 auto; }
+  #log div { font-size:14px; color:var(--mut); padding:6px 0; border-top:1px solid var(--line); }
+  #start { text-align:center; padding-top:16vh; }
+  #start .big { font-size:64px; }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+
+<!-- Boshlash: brauzer ovoz va GPS uchun bitta bosish talab qiladi -->
+<section id="start">
+  <div class="big">🚕</div>
+  <h2 id="hello">Xush kelibsiz!</h2>
+  <p class="mut">Bosing — ilova ovoz bilan ogohlantiradi va lokatsiyangizni o'zi yuborib turadi.</p>
+  <button onclick="begin()">▶️ Ishni boshlash</button>
+</section>
+
+<main id="main" class="hide">
+  <header>
+    <div><b id="dname"></b><small id="dcar"></small></div>
+    <span id="gps" class="gps">📍 GPS…</span>
+  </header>
+
+  <!-- Navbatda emas -->
+  <section id="idle" class="card">
+    <div class="mut">Hozirgi joy</div>
+    <div style="font-size:24px;font-weight:700;margin:4px 0 14px" id="here">Aniqlanmoqda…</div>
+    <button id="joinBtn" onclick="join()">🙋 Navbatga turish</button>
+    <p class="mut" style="margin:10px 0 0">Bekat hududida bo'lsangizgina navbatga qo'shilasiz.</p>
+  </section>
+
+  <!-- Navbatda -->
+  <section id="inq" class="hide">
+    <div class="card">
+      <div class="row">
+        <div><div class="mut" id="dirlbl"></div><div class="big" id="pos"></div><div class="mut" id="postxt"></div></div>
+        <div style="text-align:right"><div class="mut">Bekat</div><div style="font-weight:700" id="zone"></div>
+          <div class="mut" id="stateTxt" style="margin-top:6px"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="mut">Band joylar</div>
+      <div class="seats">
+        <button onclick="seats(-1)">−</button>
+        <div class="n" id="seatN"></div>
+        <button onclick="seats(1)">+</button>
+      </div>
+      <div class="dots" id="dots"></div>
+    </div>
+    <div class="card" id="pasCard">
+      <div class="mut" style="margin-bottom:8px">Yo'lovchilar</div>
+      <div id="pas"></div>
+    </div>
+    <div class="row">
+      <button class="g" onclick="departBtn()">🚕 Jo'nadim</button>
+      <button class="s" onclick="leave()">Navbatdan chiqish</button>
+    </div>
+  </section>
+
+  <button id="demoBtn" class="s hide" style="margin-top:12px" onclick="demo()">🧪 Sinov mijoz yuborish</button>
+  <div class="card" style="margin-top:12px"><div class="mut">Xabarlar</div><div id="log"></div></div>
+</main>
+
+<!-- Yangi mijoz -->
+<section id="offer" class="overlay">
+  <h1>🔔 YANGI MIJOZ!</h1>
+  <div class="info" id="ofRoute"></div>
+  <div class="info" id="ofInfo"></div>
+  <a class="btn b" id="ofCall">📞 Qo'ng'iroq qilish</a>
+  <div class="timer" id="ofTimer"></div>
+  <div class="row">
+    <button class="g" onclick="offerAns('accept')">✅ Mijozni oldim</button>
+    <button class="r" onclick="offerAns('decline')">❌ Olmadim</button>
+  </div>
+</section>
+
+<!-- To'ldingizmi? -->
+<section id="fullAsk" class="overlay">
+  <h1>Mashina to'ldimi?</h1>
+  <div class="info mut">Javob bermasangiz, bot o'zi tasdiqlaydi</div>
+  <div class="timer" id="faTimer"></div>
+  <button class="g" onclick="fullAns('yes')">✅ Ha, to'ldim</button>
+  <button class="s" onclick="fullAns('no')">➖ Yo'q, joy bor</button>
+</section>
+
+<!-- Hududdan chiqdi -->
+<section id="warn" class="overlay">
+  <h1>⚠️ Hududdan chiqdingiz</h1>
+  <div class="info" id="wText"></div>
+  <div class="timer" id="wTimer"></div>
+  <button class="r" id="wYes" onclick="warnAns('cancel')"></button>
+  <button class="s" onclick="warnAns('back')">↩️ Yo'q, qaytyapman</button>
+</section>
+
+<div id="toast"></div>
+
+<script>
+const TOKEN = location.pathname.split('/').pop();
+const API = `/api/d/${TOKEN}`;
+let S = null, lastEvent = -1, pos = null, lastSent = null, lastSentAt = 0, started = false;
+let offerRepeat = null, shownWarnDismiss = false;
+
+// PWA: bosh ekranga qo'shish uchun
+document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="/manifest/${TOKEN}.json">`);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('ru-RU').replace(/,/g,' ');
+const mmss = s => s >= 60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : `${s}`;
+
+function toast(t) { const el=$('toast'); el.textContent=t; el.style.display='block';
+  clearTimeout(el._t); el._t=setTimeout(()=>el.style.display='none', 4000); }
+
+async function api(path, body) {
+  try {
+    const r = await fetch(API + path, { method: body===undefined ? 'GET' : 'POST',
+      headers: {'Content-Type':'application/json'}, body: body===undefined ? undefined : JSON.stringify(body) });
+    if (r.status === 404) { document.body.innerHTML = '<h2 style="padding:30px">Havola eskirgan yoki siz bloklangansiz.</h2>'; return null; }
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+// ------------------------------------------------ ovoz
+let actx = null, voice = null;
+function unlockAudio() {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  actx.resume();
+  pickVoice(); speechSynthesis.onvoiceschanged = pickVoice;
+  speak(' ');
+}
+function pickVoice() {
+  const vs = speechSynthesis.getVoices();
+  voice = ['uz','tr','ru'].map(l => vs.find(v => v.lang.toLowerCase().startsWith(l))).find(Boolean) || null;
+}
+function chime(times=3) {
+  if (!actx) return;
+  for (let i=0; i<times; i++) [880, 1320].forEach((f, j) => {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i*0.6 + j*0.18;
+    o.type='square'; o.frequency.value=f; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.5,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.16); o.start(t); o.stop(t+0.2);
+  });
+  if (navigator.vibrate) navigator.vibrate([400,150,400,150,400]);
+}
+function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'uz-UZ';
+  u.rate = 0.9; u.volume = 1;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function firstLine(t) { return t.split('\n')[0]; }
+
+// ------------------------------------------------ GPS
+let wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState==='visible' && started) keepAwake(); });
+
+function dist(a, b) {
+  const R=6371000, r=x=>x*Math.PI/180, dLa=r(b.lat-a.lat), dLo=r(b.lon-a.lon);
+  const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function startGps() {
+  if (!navigator.geolocation) { $('gps').textContent='GPS yo\'q'; $('gps').className='gps bad'; return; }
+  navigator.geolocation.watchPosition(p => {
+    pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+    $('gps').textContent = `📍 ±${Math.round(pos.acc)} m`; $('gps').className = 'gps ok';
+    sendLoc(false);
+  }, err => {
+    $('gps').textContent = '📍 GPS o\'chiq!'; $('gps').className = 'gps bad';
+    if (err.code === 1) toast('Lokatsiyaga ruxsat bering: brauzer sozlamalari → Joylashuv → Ruxsat');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  setInterval(() => sendLoc(true), 30000);  // turgan joyida ham server "tirik" ekanini bilsin
+}
+async function sendLoc(force) {
+  if (!pos) return;
+  const moved = !lastSent || dist(lastSent, pos) > 25;
+  if (!force && !moved && Date.now() - lastSentAt < 15000) return;
+  lastSent = { ...pos }; lastSentAt = Date.now();
+  await api('/location', { lat: pos.lat, lon: pos.lon });
+}
+
+// ------------------------------------------------ holat
+async function poll() {
+  const st = await api(`/state?after=${Math.max(lastEvent,0)}`);
+  if (!st) return;
+  const first = lastEvent < 0;
+  S = st; render();
+  for (const e of st.events) {
+    if (!first) handleEvent(e);
+  }
+  lastEvent = st.last_event;
+}
+function handleEvent(e) {
+  log(e.text);
+  if (e.kind === 'offer') { chime(3); setTimeout(() => speak(firstLine(e.text)), 1400); }
+  else if (e.kind === 'warn' || e.kind === 'full_ask') { chime(2); setTimeout(() => speak(firstLine(e.text)), 1000); }
+  else { speak(firstLine(e.text)); toast(firstLine(e.text)); }
+}
+function log(t) {
+  const d = document.createElement('div'); d.textContent = new Date().toLocaleTimeString().slice(0,5) + ' — ' + t;
+  $('log').prepend(d); while ($('log').children.length > 15) $('log').lastChild.remove();
+}
+
+function render() {
+  const s = S, d = s.driver;
+  $('dname').textContent = d.name; $('dcar').textContent = `${d.car} · ${d.plate}`;
+  $('here').textContent = s.here ? '✅ ' + s.here : (pos ? '❌ Bekat hududida emassiz' : 'Aniqlanmoqda…');
+  $('joinBtn').disabled = !pos;
+  $('idle').classList.toggle('hide', s.in_queue);
+  $('inq').classList.toggle('hide', !s.in_queue);
+  if (s.in_queue) {
+    $('dirlbl').textContent = s.direction_label + ' navbati';
+    $('pos').textContent = s.position + '-o\'rin';
+    $('postxt').textContent = s.position === 1 ? 'Siz birinchisiz!' : `Oldingizda ${s.position-1} ta taxi`;
+    $('zone').textContent = s.zone;
+    $('stateTxt').textContent = s.state === 'full' ? '🔒 To\'la — mijoz berilmaydi' : (s.state==='full_ask' ? '❓ To\'ldimi?' : '🟢 Mijoz qabul qilyapti');
+    $('seatN').textContent = `${s.seats_taken} / ${d.seats}`;
+    $('dots').innerHTML = Array.from({length:d.seats}, (_,i) => `<i class="${i<s.seats_taken?'on':''}"></i>`).join('');
+    $('pasCard').classList.toggle('hide', !s.passengers.length);
+    $('pas').innerHTML = s.passengers.map(p => `
+      <div class="pas">
+        <div><b>${p.route}</b> · ${p.people} kishi ${p.door ? '<span class="tag">eshikdan eshikkacha</span>' : ''}</div>
+        <div class="mut">${p.name || ''} ${p.phone}</div>
+        <div class="row" style="margin-top:8px">
+          <a class="btn b" href="tel:${p.phone}">📞 Qo'ng'iroq</a>
+          <button class="s" onclick="noshow(${p.id})">🚫 Chiqmadi</button>
+        </div>
+      </div>`).join('');
+  }
+  // Yangi mijoz oynasi
+  const of = s.offer;
+  $('offer').classList.toggle('show', !!of);
+  if (of) {
+    $('ofRoute').innerHTML = `📍 <b>${of.route}</b>`;
+    $('ofInfo').innerHTML = `👥 ${of.people} kishi<br>${of.door ? `🏠 Eshikdan eshikkacha — ${fmt(s.price_door)} so'mdan` : `💰 ${fmt(s.price)} so'm`}`;
+    $('ofCall').href = `tel:${of.phone}`; $('ofCall').textContent = `📞 ${of.phone}`;
+    $('ofTimer').textContent = mmss(of.left);
+    if (!offerRepeat) offerRepeat = setInterval(() => chime(2), 12000);
+  } else if (offerRepeat) { clearInterval(offerRepeat); offerRepeat = null; }
+  // To'ldingizmi?
+  const fa = s.in_queue && s.state === 'full_ask' && !of;
+  $('fullAsk').classList.toggle('show', fa);
+  if (fa) $('faTimer').textContent = mmss(s.full_ask_left);
+  // Hududdan chiqdi
+  const w = s.in_queue && s.warn_left != null && !of && !fa && !shownWarnDismiss;
+  $('warn').classList.toggle('show', w);
+  if (s.warn_left == null) shownWarnDismiss = false;
+  if (w) {
+    $('wText').textContent = s.warn_has_people ? `Siz ${s.area} hududidan chiqdingiz. Jo'nadingizmi?`
+                                               : `Siz ${s.area} hududidan chiqdingiz. Navbat bekor qilinsinmi?`;
+    $('wYes').textContent = s.warn_has_people ? '✅ Ha, jo\'nadim' : '✅ Ha, bekor qilish';
+    $('wTimer').textContent = mmss(s.warn_left);
+  }
+}
+
+// ------------------------------------------------ tugmalar
+async function act(path, body={}) { const r = await api(path, body); if (r && r.msg) toast(r.msg); await poll(); return r; }
+async function join() {
+  if (!pos) return toast('GPS hali aniqlanmadi');
+  const r = await act('/join', { lat: pos.lat, lon: pos.lon });
+  if (r && r.ok) speak('Navbatga qo\'shildingiz');
+}
+const leave = () => confirmBtn('Navbatdan chiqasizmi?') && act('/leave');
+const departBtn = () => confirmBtn('Jo\'nayapsizmi? Reys yopiladi.') && act('/depart');
+const offerAns = a => act(`/offer/${S.offer.id}/${a}`);
+const fullAns = a => act(`/full/${a}`);
+const seats = d => act('/seats', { delta: d });
+const noshow = id => confirmBtn('Mijoz chiqmadimi?') && act(`/noshow/${id}`);
+async function warnAns(a) { if (a === 'back') shownWarnDismiss = true; await act(`/warn/${a}`); }
+async function demo() { await act('/demo-order'); }
+// confirm() oynasi o'rniga ikki marta bosish
+let pend = null;
+function confirmBtn(q) { if (pend === q) { pend = null; return true; } pend = q; toast(q + ' — yana bir marta bosing'); setTimeout(()=>{ if (pend===q) pend=null; }, 3000); return false; }
+
+async function begin() {
+  started = true;
+  unlockAudio(); keepAwake(); startGps();
+  $('start').classList.add('hide'); $('main').classList.remove('hide');
+  speak('Ish boshlandi');
+}
+
+(async () => {
+  await poll();
+  if (S) $('hello').textContent = `Assalomu alaykum, ${S.driver.name}!`;
+  const dm = await fetch('/api/demo').then(r => r.json()).catch(() => ({}));
+  if (dm.demo) $('demoBtn').classList.remove('hide');
+  setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>
