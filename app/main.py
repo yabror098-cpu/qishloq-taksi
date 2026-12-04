@@ -186,6 +186,20 @@ def demo_order(token: str):
     return {"ok": ok, "msg": msg}
 
 
+@app.get("/demo")
+def demo_driver():
+    """DEMO rejimida botsiz sinash uchun: tayyor sinov haydovchisining ilovasini ochadi."""
+    if not config.DEMO:
+        raise HTTPException(403, "DEMO rejimi o'chiq")
+    from fastapi.responses import RedirectResponse
+    d = db.one("SELECT * FROM drivers WHERE tg_id=0")
+    if not d:
+        did = core.new_driver(0, "Sinov haydovchi", "+998900000000", "Oq Cobalt", "20 A 000 AA")
+        db.run("UPDATE drivers SET status='active' WHERE id=?", did)
+        d = core.driver(did)
+    return RedirectResponse(f"/d/{d['token']}")
+
+
 @app.get("/api/demo")
 def demo_flag():
     return {"demo": config.DEMO}
